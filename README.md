@@ -10,6 +10,7 @@
 
 ## Version History
 
+- **1.21** - Added universal attribute cell clash solver and adaptive directional dithering 
 - **1.20** - Added new fast quantum inspired color quantizier, use it when you want to preserve original color space 
 - **1.19a** - Minor bug fixes
 - **1.19** - Added posterizer, minor bug fixes
