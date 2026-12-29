@@ -77,9 +77,8 @@ public class PauliColorQuantizer {
         final Palette p = forward();
 
         final int batchSize = pixelsBatch.length;
-        if (batchSize == 0) {
+        if (batchSize == 0)
             return new LossResult(0f, 0f, 0f, 0f);
-        }
 
         final float[][] rgbPal = p.rgb;
         float quantizationLoss = 0f;

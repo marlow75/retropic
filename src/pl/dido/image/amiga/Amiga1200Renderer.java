@@ -7,7 +7,7 @@ import pl.dido.image.utils.Config;
 import pl.dido.image.utils.Config.DITHERING;
 import pl.dido.image.utils.Gfx;
 import pl.dido.image.utils.neural.HAMFixedPalette;
-import pl.dido.image.utils.neural.PauliColorQuantizer;
+import pl.dido.image.utils.neural.PauliCosineColorQuantizer;
 import pl.dido.image.utils.neural.SOMFixedPalette;
 
 public class Amiga1200Renderer extends AbstractPictureColorsRenderer {
@@ -46,7 +46,7 @@ public class Amiga1200Renderer extends AbstractPictureColorsRenderer {
 		case STD_320x512:
 		case STD_640x512:
 			if (((Amiga1200Config) config).fermionic_quantizer)
-				pictureColors = PauliColorQuantizer.getQuantumPalette(pixels, 256);
+				pictureColors = PauliCosineColorQuantizer.getQuantumPalette(pixels, 256);
 			else {
 				training = new SOMFixedPalette(16, 16, 8, 4); // 16x16 = 256 colors (8 bits)
 				pictureColors = training.train(pixels);
@@ -63,6 +63,8 @@ public class Amiga1200Renderer extends AbstractPictureColorsRenderer {
 				break;
 			case NOISE:
 				Gfx.downsampling(pixels, 5, config.error_threshold);
+			case ADAPTIVE:
+				adaptiveDithering();
 			default:
 				standard256();
 				break;

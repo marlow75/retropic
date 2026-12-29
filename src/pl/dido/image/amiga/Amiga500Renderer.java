@@ -7,7 +7,7 @@ import pl.dido.image.utils.Config;
 import pl.dido.image.utils.Config.DITHERING;
 import pl.dido.image.utils.Gfx;
 import pl.dido.image.utils.neural.HAMFixedPalette;
-import pl.dido.image.utils.neural.PauliColorQuantizer;
+import pl.dido.image.utils.neural.PauliCosineColorQuantizer;
 import pl.dido.image.utils.neural.SOMFixedPalette;
 
 public class Amiga500Renderer extends AbstractPictureColorsRenderer {
@@ -45,6 +45,9 @@ public class Amiga500Renderer extends AbstractPictureColorsRenderer {
 	@Override
 	protected void imageDithering() {
 		switch (config.dither_alg) {
+		case ADAPTIVE:
+			adaptiveDithering();
+			break;
 		case BAYER2x2, BAYER4x4, BAYER8x8, BAYER16x16, BLUE8x8, BLUE16x16:
 			Gfx.bayerDithering(pixels, palette, 16, config);
 			break;
@@ -74,7 +77,7 @@ public class Amiga500Renderer extends AbstractPictureColorsRenderer {
 		case STD_320x256:
 		case STD_320x512:
 			if (((Amiga500Config) config).fermionic_quantizer)
-				pictureColors = normalizePalette(PauliColorQuantizer.getQuantumPalette(pixels, 32));
+				pictureColors = normalizePalette(PauliCosineColorQuantizer.getQuantumPalette(pixels, 32));
 			else {
 				training = new SOMFixedPalette(8, 4, 5); // 8x4 = 32 colors (5 bits)
 				pictureColors = normalizePalette(training.train(pixels));

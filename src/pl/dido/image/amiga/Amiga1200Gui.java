@@ -30,10 +30,10 @@ public class Amiga1200Gui {
 	private final static String[] modesStrings = { PAL320x256x256, PAL320x512x256, PAL640x512x256, 
 			PAL320x256_HAM, PAL320x512_HAM, PAL640x512_HAM };
 	
-	private static final boolean d256Setup[] = new boolean[] { true, true, true, true, true, true, true, true, true, true };
-	private static final boolean dHAMSetup[] = new boolean[] { true, true, true, false, false, false, false, false, false, false };
+	private static final boolean d256Setup[] = new boolean[] { true, true, true, true, true, true, true, true, true, true, true };
+	private static final boolean dHAMSetup[] = new boolean[] { true, true, true, false, false, false, false, false, false, false, false };
 	
-	private static final String ditherOptions[] = new String[] { "none", "floyds", "apple", "noise", "bayer2x2", "bayer4x4", "bayer8x8", "bayer16x16", "blue8x8", "blue16x16" };
+	private static final String ditherOptions[] = new String[] { "none", "floyds", "apple", "noise", "bayer2x2", "bayer4x4", "bayer8x8", "bayer16x16", "blue8x8", "blue16x16", "adaptive" };
 	private static DitheringComboBox cmbDithering;
 	
 	public static final JPanel addDASControls(final JPanel panel, final AmigaConfig config) {

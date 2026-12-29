@@ -4,6 +4,8 @@ import java.awt.image.BufferedImage;
 import java.util.Arrays;
 
 import pl.dido.image.renderer.AbstractRenderer;
+import pl.dido.image.utils.AttributeClashOptimizer;
+import pl.dido.image.utils.Config;
 import pl.dido.image.utils.Gfx;
 
 public class ZXRenderer extends AbstractRenderer {
@@ -37,9 +39,76 @@ public class ZXRenderer extends AbstractRenderer {
 	protected void imagePostproces() {
 		hires();
 	}
+	
+	@Override
+	protected void optimizeAttributes() {
+		if (config.dither_alg != Config.DITHERING.ADAPTIVE)
+			return;
+
+		// Korekcja gamma przed optymalizacją (usuń tę linijkę z metody hires(), żeby nie robić jej 2 razy!)
+		Gfx.gammaCorrection(pixels, 0.85f);
+
+		// Rozdzielamy 16 kolorów ZX Spectrum na dwie sprzętowe grupy jasności (BRIGHT=0 oraz BRIGHT=1)
+		final int[][] normalPalette = new int[8][3];
+		final int[][] brightPalette = new int[8][3];
+
+		for (int i = 0; i < 8; i++) {
+			normalPalette[i] = palette[i * 2];     // indeksy 0, 2, 4, 6, 8, 10, 12, 14
+			brightPalette[i] = palette[i * 2 + 1]; // indeksy 1, 3, 5, 7, 9, 11, 13, 15
+		}
+
+		// Kopie robocze obrazu dla obu wariantów jasności
+		final byte[] pixelsNormal = pixels.clone();
+		final byte[] pixelsBright = pixels.clone();
+
+		// Optymalizujemy bloki 8x8 osobno dla trybu NORMAL i trybu BRIGHT
+		AttributeClashOptimizer.optimize(
+				pixelsNormal, edgeMagnitude, normalPalette, colorAlg,
+				256, 192, 8, 8, 2, null
+		);
+		AttributeClashOptimizer.optimize(
+				pixelsBright, edgeMagnitude, brightPalette, colorAlg,
+				256, 192, 8, 8, 2, null
+		);
+
+		// Dla każdego bloku 8x8 wybieramy ten wariant (NORMAL vs BRIGHT), który dał mniejszy błąd względem oryginału
+		final int width3 = 256 * 3;
+		for (int by = 0; by < 192; by += 8) {
+			for (int bx = 0; bx < 256; bx += 8) {
+				float errNormal = 0.0f;
+				float errBright = 0.0f;
+
+				for (int y0 = 0; y0 < 8; y0++) {
+					final int rowOffset = (by + y0) * width3;
+					for (int x0 = 0; x0 < 8; x0++) {
+						final int pyx = rowOffset + (bx + x0) * 3;
+
+						final int r = pixels[pyx] & 0xff;
+						final int g = pixels[pyx + 1] & 0xff;
+						final int b = pixels[pyx + 2] & 0xff;
+
+						errNormal += Gfx.getDistance(colorAlg, r, g, b,
+								pixelsNormal[pyx] & 0xff, pixelsNormal[pyx + 1] & 0xff, pixelsNormal[pyx + 2] & 0xff);
+						errBright += Gfx.getDistance(colorAlg, r, g, b,
+								pixelsBright[pyx] & 0xff, pixelsBright[pyx + 1] & 0xff, pixelsBright[pyx + 2] & 0xff);
+					}
+				}
+
+				final byte[] winner = (errBright < errNormal) ? pixelsBright : pixelsNormal;
+				for (int y0 = 0; y0 < 8; y0++) {
+					final int rowOffset = (by + y0) * width3;
+					for (int x0 = 0; x0 < 8; x0++) {
+						final int pyx = rowOffset + (bx + x0) * 3;
+						pixels[pyx]     = winner[pyx];
+						pixels[pyx + 1] = winner[pyx + 1];
+						pixels[pyx + 2] = winner[pyx + 2];
+					}
+				}
+			}
+		}
+	}
 
 	protected void hires() {
-		Gfx.gammaCorrection(pixels, 0.85f);
 		
 		final int occurrence[] = new int[16];
 		final int localPalette[][] = new int[2][3];
@@ -107,7 +176,7 @@ public class ZXRenderer extends AbstractRenderer {
 				}
 
 				// jeśli nawet najlepszy kandydat ma za mały kontrast, wymuś czarny
-				if (bestContrast < contrastThreshold)
+				if (config.dither_alg != Config.DITHERING.ADAPTIVE && bestContrast < contrastThreshold)
 				    n = 0;
 
 				final int nr = palette[n][0];
@@ -170,7 +239,7 @@ public class ZXRenderer extends AbstractRenderer {
 		case BAYER2x2:
 			return 3;
 		default:
-			return 2;
+			return 32;
 		}
 	}
 }

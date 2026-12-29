@@ -23,7 +23,7 @@ public class PCGui {
 	public static JPanel pcTab(final PCConfig config) {
 		final JPanel pcPanel = new JPanel();
 		pcPanel.setLayout(null);
-		GuiUtils.addDASControls(pcPanel, config, new boolean[] { true, true, true, true, false, false, false, false, false, false });
+		GuiUtils.addDASControls(pcPanel, config, new boolean[] { true, true, true, true, false, false, false, false, false, false, true });
 
 		final JLabel lblModelLabel = new JLabel("Text mode:");
 		lblModelLabel.setFont(GuiUtils.bold);

@@ -11,7 +11,7 @@ abstract public class Config implements Cloneable {
 	}
 
 	public enum DITHERING {
-		NONE, FLOYDS, ATKINSON, NOISE, BAYER2x2, BAYER4x4, BAYER8x8, BAYER16x16, BLUE8x8, BLUE16x16
+		NONE, FLOYDS, ATKINSON, NOISE, BAYER2x2, BAYER4x4, BAYER8x8, BAYER16x16, BLUE8x8, BLUE16x16, ADAPTIVE
 	};
 
 	public enum NEAREST_COLOR {
@@ -106,6 +106,9 @@ abstract public class Config implements Cloneable {
 		case BLUE8x8:
 		case BLUE16x16:
 			configString += "blue ";
+			break;
+		case ADAPTIVE:
+			configString += "adaptive ";
 			break;
 		default:
 			break;

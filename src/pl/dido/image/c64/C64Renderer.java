@@ -4,6 +4,7 @@ import java.awt.image.BufferedImage;
 import java.util.Arrays;
 
 import pl.dido.image.renderer.AbstractRenderer;
+import pl.dido.image.utils.AttributeClashOptimizer;
 import pl.dido.image.utils.C64PaletteCalculator;
 import pl.dido.image.utils.Config.DITHERING;
 import pl.dido.image.utils.Gfx;
@@ -30,11 +31,64 @@ public class C64Renderer extends AbstractRenderer {
 	}
 
 	@Override
+	protected void optimizeAttributes() {
+		if (config.dither_alg != DITHERING.ADAPTIVE)
+			return; // Pozostaw oryginalne zachowanie dla pozostałych trybów
+
+		switch (((C64Config) config).screen_mode) {
+		case HIRES:
+			AttributeClashOptimizer.optimize(pixels, edgeMagnitude, palette, colorAlg, 320, 200, 8, 8, 2, null);
+			break;
+
+		case MULTICOLOR:
+			for (int y = 0; y < 200; y++) {
+				final int row = y * 320 * 3;
+
+				for (int x = 0; x < 320 * 3; x += 6) {
+					final int p1 = row + x;
+					
+					final int p2 = p1 + 3;
+					for (int c = 0; c < 3; c++) {
+						
+						final byte avg = (byte) (((pixels[p1 + c] & 0xff) + (pixels[p2 + c] & 0xff)) >> 1);
+						pixels[p1 + c] = avg;
+						pixels[p2 + c] = avg;
+					}
+				}
+			}
+
+			this.backgroundColor = calculateGlobalBackground();
+			AttributeClashOptimizer.optimize(pixels, edgeMagnitude, palette, colorAlg, 320, 200, 8, 8, 4,
+					new int[] { this.backgroundColor });
+			break;
+		}
+	}
+
+	private int calculateGlobalBackground() {
+		final int[] counts = new int[palette.length];
+		for (int i = 0; i < pixels.length; i += 3) {
+		
+			final int r = pixels[i] & 0xff;
+			final int g = pixels[i + 1] & 0xff;
+			
+			final int b = pixels[i + 2] & 0xff;
+			counts[getColorIndex(r, g, b)]++;
+		}
+
+		int bestIdx = 0;
+		for (int i = 1; i < counts.length; i++)
+			if (counts[i] > counts[bestIdx])
+				bestIdx = i;
+
+		return bestIdx;
+	}
+
+	@Override
 	protected void imagePostproces() {
 		switch (((C64Config) config).screen_mode) {
 		case HIRES:
 			switch (config.dither_alg) {
-			case BAYER2x2, BAYER4x4, BAYER8x8, BAYER16x16, BLUE8x8, BLUE16x16:
+			case BAYER2x2, BAYER4x4, BAYER8x8, BAYER16x16, BLUE8x8, BLUE16x16, ADAPTIVE:
 				hiresOrdered();
 				break;
 			default:
@@ -45,7 +99,7 @@ public class C64Renderer extends AbstractRenderer {
 			break;
 		case MULTICOLOR:
 			switch (config.dither_alg) {
-			case BAYER2x2, BAYER4x4, BAYER8x8, BAYER16x16, BLUE8x8, BLUE16x16:
+			case BAYER2x2, BAYER4x4, BAYER8x8, BAYER16x16, BLUE8x8, BLUE16x16, ADAPTIVE:
 				lowresOrdered();
 				break;
 			default:
@@ -86,16 +140,17 @@ public class C64Renderer extends AbstractRenderer {
 						work[index++] = g;
 						work[index++] = b;
 
-						switch (((C64Config) config).luma_pixels) {
-						case OUTER:
-							if (x0 > 6 && x0 < 18 && y0 > 2 && y0 < 6) // consider only outer pixels
-								continue;
-							break;
-						case INNER:
-							if (((y0 << 3) + x0) % 2 == 0) // gets only even pixels
-								continue;
-							break;
-						}
+						if (((C64Config) config).dither_alg != DITHERING.ADAPTIVE)
+							switch (((C64Config) config).luma_pixels) {
+							case OUTER:
+								if (x0 > 6 && x0 < 18 && y0 > 2 && y0 < 6) // consider only outer pixels
+									continue;
+								break;
+							case INNER:
+								if (((y0 << 3) + x0) % 2 == 0) // gets only even pixels
+									continue;
+								break;
+							}
 
 						final int color = getColorIndex(r, g, b);
 						final float luma = Gfx.getLuma(r, g, b);
@@ -113,7 +168,7 @@ public class C64Renderer extends AbstractRenderer {
 				}
 
 				screen[(y >> 3) * 40 + (x >> 3)] = ((f & 0xf) << 4) | (n & 0xf);
-				
+
 				for (int y0 = 0; y0 < 8; y0++) {
 					final int k1 = (y0 + 1) * 24;
 					final int k2 = (y0 + 2) * 24;
@@ -231,7 +286,7 @@ public class C64Renderer extends AbstractRenderer {
 							}
 						}
 					}
-					
+
 					bitmap[bitmapIndex++] = value;
 				}
 			}
@@ -250,8 +305,8 @@ public class C64Renderer extends AbstractRenderer {
 		for (int i = 0; i < N; i++)
 			for (int j = 0; j < N; j++) {
 
-				final float m = getDistance(palette[i][0], palette[i][1], palette[i][2],
-						palette[j][0], palette[j][1], palette[j][2]);
+				final float m = getDistance(palette[i][0], palette[i][1], palette[i][2], palette[j][0], palette[j][1],
+						palette[j][2]);
 				if (m > max)
 					max = m;
 
@@ -285,16 +340,17 @@ public class C64Renderer extends AbstractRenderer {
 						work[index++] = g;
 						work[index++] = b;
 
-						switch (((C64Config) config).luma_pixels) {
-						case OUTER:
-							if (x0 > 6 && x0 < 18 && y0 > 2 && y0 < 6) // consider only outer pixels
-								continue;
-							break;
-						case INNER:
-							if (((y0 << 3) + x0) % 2 == 0) // gets only even pixels
-								continue;
-							break;
-						}
+						if (((C64Config) config).dither_alg != DITHERING.ADAPTIVE)
+							switch (((C64Config) config).luma_pixels) {
+							case OUTER:
+								if (x0 > 6 && x0 < 18 && y0 > 2 && y0 < 6) // consider only outer pixels
+									continue;
+								break;
+							case INNER:
+								if (((y0 << 3) + x0) % 2 == 0) // gets only even pixels
+									continue;
+								break;
+							}
 
 						occurrence[getColorIndex(r, g, b)]++;
 					}
@@ -312,7 +368,7 @@ public class C64Renderer extends AbstractRenderer {
 				}
 
 				f = 0;
-				
+
 				float best = -Float.MAX_VALUE;
 				for (int i = 0; i < N; i++)
 					if (score[i] > best) {
@@ -321,7 +377,7 @@ public class C64Renderer extends AbstractRenderer {
 					}
 
 				n = (f == 0 ? 1 : 0);
-				
+
 				float second = -Float.MAX_VALUE;
 				for (int i = 0; i < N; i++)
 					if (i != f && score[i] > second) {
@@ -333,7 +389,7 @@ public class C64Renderer extends AbstractRenderer {
 				n = getColorIndex(palette[n][0], palette[n][1], palette[n][2]);
 
 				screen[(y >> 3) * 40 + (x >> 3)] = ((f & 0xf) << 4) | (n & 0xf);
-				
+
 				localPalette[0][0] = palette[n][0];
 				localPalette[0][1] = palette[n][1];
 				localPalette[0][2] = palette[n][2];
@@ -366,7 +422,7 @@ public class C64Renderer extends AbstractRenderer {
 						pixels[position + 1] = (byte) localPalette[color][1];
 						pixels[position + 2] = (byte) localPalette[color][2];
 					}
-					
+
 					bitmap[bitmapIndex++] = value;
 				}
 			}
@@ -457,7 +513,7 @@ public class C64Renderer extends AbstractRenderer {
 		bb = palette[backgroundColor][2];
 
 		final int occurrence[] = new int[16];
-		
+
 		for (int y = 0; y < 200; y += 8) {
 			final int p1 = y * 160 * 3;
 
@@ -673,7 +729,7 @@ public class C64Renderer extends AbstractRenderer {
 	protected void lowresOrdered() {
 		final int[] newPixels = new int[160 * 200 * 3]; // 160x200
 		int bitmapIndex = 0;
-		
+
 		final int N = palette.length;
 		int sr = 0, sg = 0, sb = 0;
 
@@ -748,8 +804,11 @@ public class C64Renderer extends AbstractRenderer {
 
 		// 4x8 tile palette
 		final int tilePalette[][] = new int[4][3];
-		final int bc8 = getColorIndex(sr, sg, sb);
-		backgroundColor = getColorIndex(palette[bc8][0], palette[bc8][1], palette[bc8][2]);
+		if (config.dither_alg != DITHERING.ADAPTIVE) {
+
+			final int bc8 = getColorIndex(sr, sg, sb);
+			backgroundColor = getColorIndex(palette[bc8][0], palette[bc8][1], palette[bc8][2]);
+		}
 
 		final int occurrence[] = new int[N];
 		for (int y = 0; y < 200; y += 8) {
@@ -829,7 +888,7 @@ public class C64Renderer extends AbstractRenderer {
 				t[2] = p[2];
 
 				t = tilePalette[3];
-				
+
 				i3 = getColorIndex(palette[i3][0], palette[i3][1], palette[i3][2]);
 				p = palette[i3];
 

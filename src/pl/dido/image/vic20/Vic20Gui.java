@@ -24,7 +24,7 @@ public class Vic20Gui {
 	public static JPanel vic20Tab(final Vic20Config config) {
 		final JPanel vic20Panel = new JPanel();
 		vic20Panel.setLayout(null);
-		GuiUtils.addDASControls(vic20Panel, config, new boolean[] { true, true, true, true, false, false, false, false, false, false });
+		GuiUtils.addDASControls(vic20Panel, config, new boolean[] { true, true, true, true, false, false, false, false, false, false, true });
 		
 		final JLabel lblModelLabel = new JLabel("Generation mode:");
 		lblModelLabel.setFont(GuiUtils.bold);

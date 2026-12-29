@@ -6,7 +6,7 @@ import pl.dido.image.renderer.AbstractPictureColorsRenderer;
 import pl.dido.image.utils.Config;
 import pl.dido.image.utils.Config.DITHERING;
 import pl.dido.image.utils.Gfx;
-import pl.dido.image.utils.neural.PauliColorQuantizer;
+import pl.dido.image.utils.neural.PauliCosineColorQuantizer;
 import pl.dido.image.utils.neural.SOMFixedPalette;
 
 public class STRenderer extends AbstractPictureColorsRenderer {
@@ -45,7 +45,7 @@ public class STRenderer extends AbstractPictureColorsRenderer {
 	@Override
 	protected void imagePostproces() {
 		if (((STConfig) config).fermionic_quantizer)
-			pictureColors = normalizePalette(PauliColorQuantizer.getQuantumPalette(pixels, 16));
+			pictureColors = normalizePalette(PauliCosineColorQuantizer.getQuantumPalette(pixels, 16));
 		else {
 			final SOMFixedPalette training = new SOMFixedPalette(4, 4, 3); // 4x4 = 16 colors
 			pictureColors = normalizePalette(training.train(pixels));

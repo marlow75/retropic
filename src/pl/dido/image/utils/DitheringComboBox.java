@@ -13,8 +13,8 @@ public class DitheringComboBox extends JExComboBox implements ActionListener {
 	private static final long serialVersionUID = -3767692387095515209L;
 	private Config config;
 	
-	private static final boolean standardSetup[] = new boolean[] { true, true, true, true, true, true, true, true, true, true };
-	private static final String ditherOptions[] = new String[] { "none", "floyds", "apple", "noise", "bayer2x2", "bayer4x4", "bayer8x8", "bayer16x16", "blue8x8", "blue16x16" };
+	private static final boolean standardSetup[] = new boolean[] { true, true, true, true, true, true, true, true, true, true, true };
+	private static final String ditherOptions[] = new String[] { "none", "floyds", "apple", "noise", "bayer2x2", "bayer4x4", "bayer8x8", "bayer16x16", "blue8x8", "blue16x16", "adaptive" };
 
 	public DitheringComboBox(final Config config, final boolean[] enabled) {
 		super(ditherOptions, enabled);
@@ -61,6 +61,9 @@ public class DitheringComboBox extends JExComboBox implements ActionListener {
 			break;
 		case 9:
 			config.dither_alg = DITHERING.BLUE16x16;
+			break;
+		case 10: 
+			config.dither_alg = DITHERING.ADAPTIVE;
 			break;
 		}
 	}

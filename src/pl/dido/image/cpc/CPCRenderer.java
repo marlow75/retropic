@@ -7,7 +7,7 @@ import pl.dido.image.renderer.AbstractPictureColorsRenderer;
 import pl.dido.image.utils.Config.DITHERING;
 import pl.dido.image.utils.Config.NEAREST_COLOR;
 import pl.dido.image.utils.Gfx;
-import pl.dido.image.utils.neural.PauliColorQuantizer;
+import pl.dido.image.utils.neural.PauliCosineColorQuantizer;
 import pl.dido.image.utils.neural.SOMFixedPalette;
 import pl.dido.image.utils.neural.SOMWinnerFixedPalette;
 
@@ -89,7 +89,7 @@ public class CPCRenderer extends AbstractPictureColorsRenderer {
 		switch (mode) {
 		case MODE0:
 			if (((CPCConfig)config).fermionic_quantizer)
-				p = normalizePalette(PauliColorQuantizer.getQuantumPalette(pixels, 16));
+				p = normalizePalette(PauliCosineColorQuantizer.getQuantumPalette(pixels, 16));
 			else {
 				som = new SOMFixedPalette(4, 4, 2);
 				p = som.train(pixels);
@@ -97,7 +97,7 @@ public class CPCRenderer extends AbstractPictureColorsRenderer {
 			break;
 		case MODE1:
 			if (((CPCConfig)config).fermionic_quantizer)
-				p = normalizePalette(PauliColorQuantizer.getQuantumPalette(pixels, 4));
+				p = normalizePalette(PauliCosineColorQuantizer.getQuantumPalette(pixels, 4));
 			else {
 				som = new SOMWinnerFixedPalette(2, 2, 3);
 				p = som.train(pixels);

@@ -5,10 +5,11 @@ import java.util.Arrays;
 import java.util.Comparator;
 
 import pl.dido.image.renderer.AbstractRenderer;
+import pl.dido.image.utils.AttributeClashOptimizer;
 import pl.dido.image.utils.BitVector;
 import pl.dido.image.utils.Config;
-import pl.dido.image.utils.Gfx;
 import pl.dido.image.utils.Config.NEAREST_COLOR;
+import pl.dido.image.utils.Gfx;
 import pl.dido.image.utils.neural.NetworkProgressListener;
 import pl.dido.image.utils.neural.Position;
 import pl.dido.image.utils.neural.SOMCharsetNetwork;
@@ -45,7 +46,7 @@ public class Vic20Renderer extends AbstractRenderer implements NetworkProgressLi
 
 	protected SOMCharsetNetwork som1;
 	protected SOMMulticolorCharsetNetwork som2;
-	
+
 	protected void initialize() {
 		foregroundPalette = new int[8][3];
 		palette = new int[16][3];
@@ -86,6 +87,73 @@ public class Vic20Renderer extends AbstractRenderer implements NetworkProgressLi
 
 		super.setupPalette();
 		palette = getPictureColors(8);
+	}
+
+	@Override
+	protected void optimizeAttributes() {
+		if (config.dither_alg != Config.DITHERING.ADAPTIVE)
+			return;
+
+		switch (((Vic20Config) config).mode) {
+		case HIRES: {
+			// 1. Wyznaczamy globalny kolor tła (najczęstszy na ekranie, identycznie jak w
+			// getChargenHires)
+			final int[] occurrence = new int[palette.length];
+			for (int i = 0; i < pixels.length; i += 3) {
+				
+				final int r = pixels[i] & 0xff;
+				final int g = pixels[i + 1] & 0xff;
+				
+				final int b = pixels[i + 2] & 0xff;
+				occurrence[getColorIndex(r, g, b)]++;
+			}
+
+			int bgIdx = 0;
+			for (int i = 1; i < palette.length; i++)
+				if (occurrence[i] > occurrence[bgIdx]) 
+					bgIdx = i;
+
+			// 2. Budujemy 9-kolorową paletę roboczą dla optymalizatora:
+			// 8 kolorów pierwszego planu (foregroundPalette) + 1 globalny kolor tła
+			final int[][] vicHiresPalette = new int[9][3];
+			for (int i = 0; i < 8; i++) {
+				
+				vicHiresPalette[i][0] = foregroundPalette[i][0];
+				vicHiresPalette[i][1] = foregroundPalette[i][1];
+				vicHiresPalette[i][2] = foregroundPalette[i][2];
+			}
+			
+			vicHiresPalette[8][0] = palette[bgIdx][0];
+			vicHiresPalette[8][1] = palette[bgIdx][1];
+			vicHiresPalette[8][2] = palette[bgIdx][2];
+
+			// 3. Optymalizacja bloków 8x8: 2 kolory w znaku (wspólne tło pod indeksem 8 + 1
+			// kolor z 0..7)
+			AttributeClashOptimizer.optimize(pixels, edgeMagnitude, vicHiresPalette, colorAlg, 176, 184, 8, 8, 2,
+					new int[] { 8 });
+			break;
+		}
+		default: {
+			// Tryb Multicolor (88x184): łączymy pary poziome 2x1 w buforze 176x184,
+			// aby sieć SOM i dobór 4 kolorów widziały realną rozdzielczość poziomą VIC-20
+			for (int y = 0; y < 184; y++) {
+				final int row = y * 176 * 3;
+				
+				for (int x = 0; x < 176 * 3; x += 6) {	
+					final int p1 = row + x;
+					final int p2 = p1 + 3;
+					
+					for (int c = 0; c < 3; c++) {
+						final byte avg = (byte) (((pixels[p1 + c] & 0xff) + (pixels[p2 + c] & 0xff)) >> 1);
+						pixels[p1 + c] = avg;
+						pixels[p2 + c] = avg;
+					}
+				}
+			}
+			
+			break;
+		}
+		}
 	}
 
 	@Override
@@ -142,7 +210,7 @@ public class Vic20Renderer extends AbstractRenderer implements NetworkProgressLi
 		// get background color with maximum occurrence
 		int k = 0;
 		float count = occurrence[0];
-		
+
 		for (int i = 1; i < N; i++) {
 			final float o = occurrence[i];
 			if (count < o) {
@@ -150,12 +218,12 @@ public class Vic20Renderer extends AbstractRenderer implements NetworkProgressLi
 				k = i;
 			}
 		}
-		
+
 		// most occurrence color as background
 		nr = palette[k][0];
 		ng = palette[k][1];
 		nb = palette[k][2];
-		
+
 		final float bkgLuma = Gfx.getLuma(nb, ng, nr);
 
 		for (int y = 0; y < 184; y += 8) {
@@ -231,7 +299,7 @@ public class Vic20Renderer extends AbstractRenderer implements NetworkProgressLi
 		// tiles screen and pattern
 		final int work[] = new int[64 * 3];
 		final int N = palette.length;
-		
+
 		int nr = 0, ng = 0, nb = 0, count = 0;
 		final int occurrence[] = new int[16];
 
@@ -527,7 +595,7 @@ public class Vic20Renderer extends AbstractRenderer implements NetworkProgressLi
 		case BLUE16x16, BLUE8x8:
 			return 3;
 		default:
-			return 2;
+			return 8; // 2
 		}
 	}
 

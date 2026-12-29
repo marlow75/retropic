@@ -74,15 +74,15 @@ public class ZXGui {
 		
 		panelZX.add(rdbtnNoDitherButton);
 
-		final JRadioButton rdbtnBayerButton = new JRadioButton("noise");
-		rdbtnBayerButton.setToolTipText("Enables noise dithering");
+		final JRadioButton rdbtnBayerButton = new JRadioButton("adaptive");
+		rdbtnBayerButton.setToolTipText("Enables adaptive dithering");
 		rdbtnBayerButton.setFont(GuiUtils.std);
 		rdbtnBayerButton.setBounds(90, 100, 70, 20);
 		rdbtnBayerButton.setSelected(config.dither_alg == DITHERING.NOISE);
 		
 		rdbtnBayerButton.addActionListener(new ActionListener() {
 			public void actionPerformed(final ActionEvent e) {
-				config.dither_alg = DITHERING.NOISE;
+				config.dither_alg = DITHERING.ADAPTIVE;
 				config.error_threshold = 2;
 			}});
 		

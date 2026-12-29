@@ -4,6 +4,7 @@ import java.awt.image.BufferedImage;
 import java.util.Arrays;
 
 import pl.dido.image.renderer.AbstractRenderer;
+import pl.dido.image.utils.AttributeClashOptimizer;
 import pl.dido.image.utils.Config.DITHERING;
 import pl.dido.image.utils.Config.NEAREST_COLOR;
 import pl.dido.image.utils.Gfx;
@@ -60,6 +61,78 @@ public class Plus4Renderer extends AbstractRenderer {
 	}
 
 	@Override
+	protected void optimizeAttributes() {
+		if (config.dither_alg != DITHERING.ADAPTIVE)
+			return;
+
+		switch (((Plus4Config) config).screen_mode) {
+		case HIRES:
+			// 320x200, bloki 8x8, max 2 kolory w bloku z palety 128 kolorów TED, brak
+			// kolorów wspólnych
+			AttributeClashOptimizer.optimize(pixels, edgeMagnitude, palette, colorAlg, 320, 200, 8, 8, 2, null);
+			break;
+
+		case MULTICOLOR:
+			// 1. Łączenie par poziomych 2x1 pod rozdzielczość 160x200
+			for (int y = 0; y < 200; y++) {
+				final int row = y * 320 * 3;
+				for (int x = 0; x < 320 * 3; x += 6) {
+					final int p1 = row + x;
+					final int p2 = p1 + 3;
+					for (int c = 0; c < 3; c++) {
+						final byte avg = (byte) (((pixels[p1 + c] & 0xff) + (pixels[p2 + c] & 0xff)) >> 1);
+						pixels[p1 + c] = avg;
+						pixels[p2 + c] = avg;
+					}
+				}
+			}
+
+			// 2. Wyznaczenie 2 najczęstszych kolorów globalnych dla całego ekranu (TED
+			// Multicolor)
+			final int[] globalBg = findTopTwoGlobalColors();
+			this.backgroundColor1 = globalBg[0];
+			this.backgroundColor2 = globalBg[1];
+
+			// 3. Optymalizacja bloków (8x8 w buforze 320x200 = 4x8 w 160x200):
+			// max 4 kolory w bloku (2 globalne + 2 lokalne)
+			AttributeClashOptimizer.optimize(pixels, edgeMagnitude, palette, colorAlg, 320, 200, 8, 8, 4,
+					new int[] { this.backgroundColor1, this.backgroundColor2 });
+			break;
+		}
+	}
+
+	private int[] findTopTwoGlobalColors() {
+		final int[] counts = new int[palette.length];
+		for (int i = 0; i < pixels.length; i += 3) {
+			final int r = pixels[i] & 0xff;
+			final int g = pixels[i + 1] & 0xff;
+			final int b = pixels[i + 2] & 0xff;
+			counts[getColorIndex(r, g, b)]++;
+		}
+
+		int best1 = 0, best2 = 1;
+		if (counts[best2] > counts[best1]) {
+			best1 = 1;
+			best2 = 0;
+		}
+
+		for (int i = 2; i < counts.length; i++) {
+			// Pomijamy duplikaty czerni z palety TED (indeksy 16, 32, 48... to również
+			// 0x000000)
+			if (i > 0 && palette[i][0] == 0 && palette[i][1] == 0 && palette[i][2] == 0) {
+				continue;
+			}
+			if (counts[i] > counts[best1]) {
+				best2 = best1;
+				best1 = i;
+			} else if (counts[i] > counts[best2]) {
+				best2 = i;
+			}
+		}
+		return new int[] { best1, best2 };
+	}
+
+	@Override
 	protected void imagePostproces() {
 		switch (((Plus4Config) config).screen_mode) {
 		case HIRES:
@@ -68,6 +141,7 @@ public class Plus4Renderer extends AbstractRenderer {
 			case BAYER4x4:
 			case BAYER8x8:
 			case BAYER16x16:
+			case ADAPTIVE:
 				hiresOrdered();
 				break;
 			default:
@@ -82,6 +156,7 @@ public class Plus4Renderer extends AbstractRenderer {
 			case BAYER4x4:
 			case BAYER8x8:
 			case BAYER16x16:
+			case ADAPTIVE:
 				lowresOrdered();
 				break;
 			default:
@@ -276,7 +351,7 @@ public class Plus4Renderer extends AbstractRenderer {
 							}
 						}
 					}
-					
+
 					bitmap[bitmapIndex++] = value;
 				}
 			}
@@ -286,7 +361,7 @@ public class Plus4Renderer extends AbstractRenderer {
 	protected void hiresOrdered() {
 		work = new int[64 * 3];
 		int bitmapIndex = 0;
-				
+
 		final int occurrence[] = new int[128];
 		final int localPalette[][] = new int[2][3];
 
@@ -314,16 +389,17 @@ public class Plus4Renderer extends AbstractRenderer {
 						work[index++] = g;
 						work[index++] = b;
 
-						switch (((Plus4Config) config).luma_pixels) {
-						case OUTER:
-							if (x0 > 6 && x0 < 18 && y0 > 2 && y0 < 6) // consider only outer pixels
-								continue;
-							break;
-						case INNER:
-							if (((y0 << 3) + x0) % 2 == 0) // gets only even pixels
-								continue;
-							break;
-						}
+						if (config.dither_alg != DITHERING.ADAPTIVE)
+							switch (((Plus4Config) config).luma_pixels) {
+							case OUTER:
+								if (x0 > 6 && x0 < 18 && y0 > 2 && y0 < 6) // consider only outer pixels
+									continue;
+								break;
+							case INNER:
+								if (((y0 << 3) + x0) % 2 == 0) // gets only even pixels
+									continue;
+								break;
+							}
 
 						occurrence[getColorIndex(r, g, b)]++;
 					}
@@ -356,10 +432,10 @@ public class Plus4Renderer extends AbstractRenderer {
 				nibble[position] = ((ln & 0x7) << 4) | (lf & 0x7);
 
 				int value = 0, bitcount = 0;
-				
+
 				System.arraycopy(palette[n], 0, localPalette[0], 0, 3);
 				System.arraycopy(palette[f], 0, localPalette[1], 0, 3);
-				
+
 				for (int y0 = 0; y0 < 8; y0++) {
 					final int k = y0 * 24;
 
@@ -401,28 +477,29 @@ public class Plus4Renderer extends AbstractRenderer {
 	protected void lowres() {
 		final int[] newPixels = new int[160 * 200 * 3]; // 160x200
 		int bitmapIndex = 0;
-		
+
 		final int N = palette.length;
 		final float dists[][] = new float[N][N];
-		
+
 		float max = 0;
 		for (int i = 0; i < N; i++)
 			for (int j = 0; j < N; j++) {
-				
-				final float m = Gfx.getDistance(colorAlg, palette[i][0], palette[i][1], palette[i][2], palette[j][0], palette[j][1], palette[j][2]);
+
+				final float m = Gfx.getDistance(colorAlg, palette[i][0], palette[i][1], palette[i][2], palette[j][0],
+						palette[j][1], palette[j][2]);
 				if (m > max)
 					max = m;
-				
+
 				dists[i][j] = m;
 			}
-		
+
 		final float occurrence[] = new float[N];
 		final float score[] = new float[N];
 		work = new int[64 * 3];
-		
+
 		// 4x8 tile palette
 		final int tilePalette[][] = new int[4][3];
-		
+
 		// shrinking 320x200 -> 160x200
 		for (int y = 0; y < 200; y += 8) {
 			final int p1 = y * 320 * 3;
@@ -463,7 +540,7 @@ public class Plus4Renderer extends AbstractRenderer {
 								r = (int) ((r1 * l1 + r2 * l2) / sum);
 								g = (int) ((g1 * l1 + g2 * l2) / sum);
 								b = (int) ((b1 * l1 + b2 * l2) / sum);
-								
+
 							} else {
 								r = ((r1 + r2) >> 1);
 								g = ((g1 + g2) >> 1);
@@ -484,28 +561,28 @@ public class Plus4Renderer extends AbstractRenderer {
 				}
 			}
 		}
-		
+
 		for (int i = 0; i < N; i++)
 			for (int j = 0; j < N; j++) {
 				final float a = dists[i][j] / max;
-				
+
 				if (a < 1e-6f)
 					dists[i][j] = 0f;
 				else
 					dists[i][j] = a;
 			}
-		
+
 		for (int i = 0; i < N; i++) {
 			float sum = 0;
 			final float a = occurrence[i];
-			
+
 			if (a > 0)
 				for (int j = 0; j < N; j++)
 					sum += (occurrence[j] > 0 ? 1f : 0f) * (1f - dists[i][j]);
-			
+
 			score[i] = sum * a;
 		}
-		
+
 		float m1 = 0, m2 = 0;
 		int i1 = 0, i2 = 0;
 
@@ -518,20 +595,21 @@ public class Plus4Renderer extends AbstractRenderer {
 
 				i1 = i;
 				m1 = k;
-			} else 
-			if (k > m2) {
+			} else if (k > m2) {
 				i2 = i;
 				m2 = k;
 			}
 		}
-
-		backgroundColor1 = i1;
-		backgroundColor2 = i2;
-	
+		
+		if (config.dither_alg != DITHERING.ADAPTIVE) {
+		    backgroundColor1 = i1;
+		    backgroundColor2 = i2;
+		}
+		
 		// common colors
 		System.arraycopy(palette[i1], 0, tilePalette[0], 0, 3);
 		System.arraycopy(palette[i2], 0, tilePalette[3], 0, 3);
-		
+
 		for (int y = 0; y < 200; y += 8) {
 			final int p1 = y * 160 * 3;
 
@@ -579,7 +657,7 @@ public class Plus4Renderer extends AbstractRenderer {
 
 				System.arraycopy(palette[i1], 0, tilePalette[1], 0, 3);
 				System.arraycopy(palette[i2], 0, tilePalette[2], 0, 3);
-				
+
 				int position = (y >> 3) * 40 + x;
 
 				final int l1 = i1 / 16;
@@ -733,18 +811,19 @@ public class Plus4Renderer extends AbstractRenderer {
 
 		final int N = palette.length;
 		final float dists[][] = new float[N][N];
-		
+
 		float max = 0;
 		for (int i = 0; i < N; i++)
 			for (int j = 0; j < N; j++) {
-				
-				final float m = Gfx.getDistance(colorAlg, palette[i][0], palette[i][1], palette[i][2], palette[j][0], palette[j][1], palette[j][2]);
+
+				final float m = Gfx.getDistance(colorAlg, palette[i][0], palette[i][1], palette[i][2], palette[j][0],
+						palette[j][1], palette[j][2]);
 				if (m > max)
 					max = m;
-				
+
 				dists[i][j] = m;
 			}
-		
+
 		final float occurrence[] = new float[N];
 		final float score[] = new float[N];
 		work = new int[64 * 3];
@@ -810,28 +889,27 @@ public class Plus4Renderer extends AbstractRenderer {
 			}
 		}
 
-
 		for (int i = 0; i < N; i++)
 			for (int j = 0; j < N; j++) {
 				final float a = dists[i][j] / max;
-				
+
 				if (a < 1e-6f)
 					dists[i][j] = 0f;
 				else
 					dists[i][j] = a;
 			}
-		
+
 		for (int i = 0; i < N; i++) {
 			float sum = 0;
 			final float a = occurrence[i];
-			
+
 			if (a > 0)
 				for (int j = 0; j < N; j++)
 					sum += (occurrence[j] > 0 ? 1f : 0f) * (1f - dists[i][j]);
-			
+
 			score[i] = sum * a;
 		}
-		
+
 		float m1 = 0, m2 = 0;
 		int i1 = 0, i2 = 0;
 
@@ -844,8 +922,7 @@ public class Plus4Renderer extends AbstractRenderer {
 
 				i1 = i;
 				m1 = k;
-			} else 
-			if (k > m2) {
+			} else if (k > m2) {
 				i2 = i;
 				m2 = k;
 			}
@@ -860,7 +937,7 @@ public class Plus4Renderer extends AbstractRenderer {
 		// common colors
 		System.arraycopy(palette[i1], 0, tilePalette[0], 0, 3);
 		System.arraycopy(palette[i2], 0, tilePalette[3], 0, 3);
-		
+
 		for (int y = 0; y < 200; y += 8) {
 			final int p1 = y * 160 * 3;
 
@@ -906,7 +983,7 @@ public class Plus4Renderer extends AbstractRenderer {
 						m2 = k;
 					}
 				}
-				
+
 				System.arraycopy(palette[i1], 0, tilePalette[1], 0, 3);
 				System.arraycopy(palette[i2], 0, tilePalette[2], 0, 3);
 

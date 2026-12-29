@@ -28,6 +28,8 @@ public class Gfx {
 	public static final int M4x4[][] = new int[][] { // 17 colors
 			{ 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
 
+	private static final int DIAGONAL_4x4[][] = { { 0, 4, 8, 12 }, { 4, 8, 12, 0 }, { 8, 12, 0, 4 }, { 12, 0, 4, 8 } };
+
 	public static final int M8x8[][] = new int[][] { // 65 colors
 			{ 0, 32, 8, 40, 2, 34, 10, 42 }, { 48, 16, 56, 24, 50, 18, 58, 26 }, { 12, 44, 4, 36, 14, 46, 6, 38 },
 			{ 60, 28, 52, 20, 62, 30, 54, 22 }, { 3, 35, 11, 43, 1, 33, 9, 41 }, { 51, 19, 59, 27, 49, 17, 57, 25 },
@@ -418,6 +420,7 @@ public class Gfx {
 	// SWAHE
 	public final static void SWAHE(final byte pixels[], final int window, int brightness, final int width,
 			final int height) {
+
 		// cdf & yuv
 		final int cdf[] = new int[256];
 		final int yuv[] = new int[6]; // work + center pixels
@@ -923,14 +926,14 @@ public class Gfx {
 		bayerByte(M8x8, pixels, palette, colorAlg, width, height, bpp);
 	}
 
-//	public static void bayer4x4(final int pixels[], final int palette[][], final NEAREST_COLOR colorAlg,
-//			final int width, final int height, final int bpp) {
-//		bayerInt(M4x4, pixels, palette, colorAlg, width, height, bpp);
-//	}
-
 	public static void bayer4x4(final byte pixels[], final int palette[][], final NEAREST_COLOR colorAlg,
 			final int width, final int height, final int bpp) {
 		bayerByte(M4x4, pixels, palette, colorAlg, width, height, bpp);
+	}
+	
+	public static void diagonal4x4(final byte pixels[], final int palette[][], final NEAREST_COLOR colorAlg,
+			final int width, final int height, final int bpp) {
+		bayerByte(DIAGONAL_4x4, pixels, palette, colorAlg, width, height, bpp);
 	}
 
 	public static void bayer2x2(final byte pixels[], final int palette[][], final NEAREST_COLOR colorAlg,
@@ -947,6 +950,7 @@ public class Gfx {
 			final int width, final int height, final int bpp) {
 		bayerByte(M1x2, pixels, palette, colorAlg, width, height, bpp);
 	}
+	
 
 	public static void bayerInt(final int matrix[][], final int pixels[], final int palette[][],
 			final NEAREST_COLOR colorAlg, final int width, final int height, final int bpp) {
@@ -1457,7 +1461,7 @@ public class Gfx {
 			sgSum += work[i + 1];
 			sbSum += work[i + 2];
 		}
-		
+
 		final int sr = (int) (srSum / pixels);
 		final int sg = (int) (sgSum / pixels);
 		final int sb = (int) (sbSum / pixels);
@@ -1471,10 +1475,10 @@ public class Gfx {
 
 			final float dist = getDistance(colorAlg, r, g, b, sr, sg, sb);
 			if (dist > max) {
-				
+
 				max = dist;
 				r0 = r;
-				
+
 				g0 = g;
 				b0 = b;
 			}
@@ -1606,24 +1610,6 @@ public class Gfx {
 			pixels[i + 2] = (byte) b;
 		}
 	}
-
-//	public static void posterize(final byte[] pixels, final int level) {
-//		final int v = level - 1;
-//		
-//		for (int i = 0; i < pixels.length; i += 3) {
-//			int r = pixels[i + 0] & 0xff;
-//			int g = pixels[i + 1] & 0xff;
-//			int b = pixels[i + 2] & 0xff;
-//			
-//			r = Math.round((r * v) / 255f) * 255 / v;
-//			g = Math.round((g * v) / 255f) * 255 / v;
-//			b = Math.round((b * v) / 255f) * 255 / v;
-//
-//			pixels[i + 0] = (byte) r;
-//			pixels[i + 1] = (byte) g;
-//			pixels[i + 2] = (byte) b;
-//		}
-//	}
 
 	public static void posterize(final byte[] pixels, final int level) {
 		if (level <= 1)
